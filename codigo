@@ -1,0 +1,623 @@
+from abc import ABC, abstractmethod
+from datetime import datetime
+import logging
+import re
+
+# =====================================================
+# CONFIGURACIÓN DE LOGS
+# =====================================================
+
+logging.basicConfig(
+    filename="logs.txt",
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
+
+# =====================================================
+# EXCEPCIONES PERSONALIZADAS
+# =====================================================
+
+class SistemaError(Exception):
+    pass
+
+
+class ClienteError(SistemaError):
+    pass
+
+
+class ServicioError(SistemaError):
+    pass
+
+
+class ReservaError(SistemaError):
+    pass
+
+
+# =====================================================
+# CLASE ABSTRACTA
+# =====================================================
+
+class Entidad(ABC):
+
+    def __init__(self, id):
+        self._id = id
+
+    @abstractmethod
+    def mostrar_info(self):
+        pass
+
+    @abstractmethod
+    def validar_datos(self):
+        pass
+
+
+# =====================================================
+# CLIENTE
+# =====================================================
+
+class Cliente(Entidad):
+
+    def __init__(self, id, nombre, email, telefono):
+
+        super().__init__(id)
+
+        self.__nombre = nombre
+        self.__email = email
+        self.__telefono = telefono
+
+        self.validar_datos()
+
+    def validar_datos(self):
+
+        if not self.__nombre.strip():
+            raise ClienteError("El nombre está vacío")
+
+        if any(caracter.isdigit() for caracter in self.__nombre):
+            raise ClienteError("El nombre no puede contener números")
+
+        patron = r'^[^@]+@[^@]+\.[a-zA-Z]+$'
+
+        if not re.match(patron, self.__email):
+            raise ClienteError("Correo inválido")
+
+        if not self.__telefono.isdigit():
+            raise ClienteError("El teléfono debe contener solo números")
+
+        if len(self.__telefono) != 10:
+            raise ClienteError("El teléfono debe tener 10 dígitos")
+
+    def get_nombre(self):
+        return self.__nombre
+
+    def mostrar_info(self):
+
+        return (
+            f"Cliente: {self.__nombre} - "
+            f"{self.__email}"
+        )
+
+
+# =====================================================
+# SERVICIO ABSTRACTO
+# =====================================================
+
+class Servicio(Entidad, ABC):
+
+    def __init__(self, id, nombre, costo_base):
+
+        super().__init__(id)
+
+        self.nombre = nombre
+        self.costo_base = costo_base
+        self.disponible = True
+
+        self.validar_datos()
+
+    def validar_datos(self):
+
+        if not self.nombre.strip():
+            raise ServicioError("Nombre del servicio inválido")
+
+        if self.costo_base <= 0:
+            raise ServicioError("El costo debe ser mayor a cero")
+
+    @abstractmethod
+    def calcular_costo(self, duracion):
+        pass
+
+    @abstractmethod
+    def descripcion(self):
+        pass
+
+    def mostrar_info(self):
+
+        return (
+            f"Servicio: {self.nombre} - "
+            f"Costo base: {self.costo_base}"
+        )
+
+
+# =====================================================
+# SERVICIO: RESERVA DE SALA
+# =====================================================
+
+class ReservaSala(Servicio):
+
+    def __init__(self, id, nombre, costo_base, capacidad):
+
+        self.capacidad = capacidad
+
+        super().__init__(id, nombre, costo_base)
+
+    def validar_datos(self):
+
+        super().validar_datos()
+
+        if self.capacidad <= 0:
+            raise ServicioError("Capacidad inválida")
+
+    def calcular_costo(self, horas=1):
+
+        return self.costo_base * horas
+
+    def descripcion(self):
+
+        return (
+            f"Reserva de sala para "
+            f"{self.capacidad} personas"
+        )
+
+
+# =====================================================
+# SERVICIO: ALQUILER DE EQUIPOS
+# =====================================================
+
+class AlquilerEquipo(Servicio):
+
+    def __init__(self, id, nombre, costo_base, tipo):
+
+        self.tipo = tipo
+
+        super().__init__(id, nombre, costo_base)
+
+    def validar_datos(self):
+
+        super().validar_datos()
+
+        if not self.tipo.strip():
+            raise ServicioError("Tipo de equipo inválido")
+
+    def calcular_costo(self, dias=1):
+
+        return self.costo_base * dias
+
+    def descripcion(self):
+
+        return (
+            f"Alquiler de equipos tipo "
+            f"{self.tipo}"
+        )
+
+
+# =====================================================
+# SERVICIO: ASESORÍA
+# =====================================================
+
+class AsesoriaEspecializada(Servicio):
+
+    def __init__(self, id, nombre, costo_base, experto):
+
+        self.experto = experto
+
+        super().__init__(id, nombre, costo_base)
+
+    def validar_datos(self):
+
+        super().validar_datos()
+
+        if not self.experto.strip():
+            raise ServicioError("Experto inválido")
+
+    def calcular_costo(self, horas=1, descuento=0):
+
+        total = self.costo_base * horas
+
+        if descuento > 0:
+            total -= total * descuento
+
+        return total
+
+    def descripcion(self):
+
+        return (
+            f"Asesoría especializada por "
+            f"{self.experto}"
+        )
+
+
+# =====================================================
+# RESERVA
+# =====================================================
+
+class Reserva:
+
+    def __init__(self, cliente, servicio, duracion):
+
+        self.cliente = cliente
+        self.servicio = servicio
+        self.duracion = duracion
+        self.estado = "Pendiente"
+
+    def validar_reserva(self):
+
+        if self.duracion <= 0:
+            raise ReservaError("Duración inválida")
+
+        if not self.servicio.disponible:
+            raise ReservaError("Servicio no disponible")
+
+    def confirmar(self):
+
+        try:
+
+            self.validar_reserva()
+
+        except ReservaError as error:
+
+            self.estado = "Error"
+
+            logging.error(str(error))
+
+            print(f"❌ Error: {error}")
+
+        else:
+
+            self.estado = "Confirmada"
+
+            logging.info("Reserva confirmada")
+
+            print("✅ Reserva confirmada")
+
+        finally:
+
+            print("Proceso de confirmación finalizado")
+
+    def cancelar(self):
+
+        try:
+
+            if self.estado == "Cancelada":
+                raise ReservaError("La reserva ya está cancelada")
+
+            self.estado = "Cancelada"
+
+            logging.info("Reserva cancelada")
+
+            print("⚠️ Reserva cancelada")
+
+        except ReservaError as error:
+
+            logging.error(str(error))
+
+            print(f"❌ Error: {error}")
+
+    def procesar(self):
+
+        try:
+
+            costo = self.servicio.calcular_costo(
+                self.duracion
+            )
+
+        except Exception as error:
+
+            logging.error(str(error))
+
+            raise ReservaError(
+                "No fue posible procesar la reserva"
+            ) from error
+
+        else:
+
+            logging.info(
+                f"Reserva procesada. Total: {costo}"
+            )
+
+            print(f"💰 Costo total: {costo}")
+
+            return costo
+
+        finally:
+
+            print("Proceso de reserva finalizado")
+
+
+# =====================================================
+# SISTEMA PRINCIPAL
+# =====================================================
+
+class SistemaSoftwareFJ:
+
+    def __init__(self):
+
+        self.clientes = []
+        self.servicios = []
+        self.reservas = []
+
+    def agregar_cliente(self, cliente):
+
+        self.clientes.append(cliente)
+
+        logging.info(
+            f"Cliente agregado: {cliente.get_nombre()}"
+        )
+
+    def agregar_servicio(self, servicio):
+
+        self.servicios.append(servicio)
+
+        logging.info(
+            f"Servicio agregado: {servicio.nombre}"
+        )
+
+    def crear_reserva(self, reserva):
+
+        self.reservas.append(reserva)
+
+        logging.info(
+            f"Reserva creada para: "
+            f"{reserva.cliente.get_nombre()}"
+        )
+
+    def listar_servicios(self):
+
+        print("\n===== SERVICIOS DISPONIBLES =====\n")
+
+        for servicio in self.servicios:
+
+            print(servicio.descripcion())
+
+
+# =====================================================
+# MAIN
+# =====================================================
+
+def main():
+
+    sistema = SistemaSoftwareFJ()
+
+    print("\n========== SOFTWARE FJ ==========\n")
+
+    # =================================================
+    # OPERACIÓN 1 - CLIENTE VÁLIDO
+    # =================================================
+
+    try:
+
+        cliente1 = Cliente(
+            1,
+            "Juan Perez",
+            "juan@gmail.com",
+            "3001234567"
+        )
+
+        sistema.agregar_cliente(cliente1)
+
+        print("✅ Cliente registrado")
+
+    except ClienteError as error:
+
+        logging.error(str(error))
+
+        print(error)
+
+    # =================================================
+    # OPERACIÓN 2 - CLIENTE INVÁLIDO
+    # =================================================
+
+    try:
+
+        cliente2 = Cliente(
+            2,
+            "",
+            "correo_malo",
+            "abc"
+        )
+
+        sistema.agregar_cliente(cliente2)
+
+    except ClienteError as error:
+
+        logging.error(str(error))
+
+        print(f"❌ Error controlado: {error}")
+
+    # =================================================
+    # OPERACIÓN 3 - SERVICIO SALA
+    # =================================================
+
+    try:
+
+        servicio1 = ReservaSala(
+            1,
+            "Sala VIP",
+            50000,
+            20
+        )
+
+        sistema.agregar_servicio(servicio1)
+
+        print("✅ Servicio de sala creado")
+
+    except ServicioError as error:
+
+        logging.error(str(error))
+
+        print(error)
+
+    # =================================================
+    # OPERACIÓN 4 - SERVICIO EQUIPO
+    # =================================================
+
+    try:
+
+        servicio2 = AlquilerEquipo(
+            2,
+            "Computadores",
+            70000,
+            "Portátiles"
+        )
+
+        sistema.agregar_servicio(servicio2)
+
+        print("✅ Servicio de equipos creado")
+
+    except ServicioError as error:
+
+        logging.error(str(error))
+
+        print(error)
+
+    # =================================================
+    # OPERACIÓN 5 - SERVICIO ASESORÍA
+    # =================================================
+
+    try:
+
+        servicio3 = AsesoriaEspecializada(
+            3,
+            "Asesoría Python",
+            100000,
+            "Carlos Ramirez"
+        )
+
+        sistema.agregar_servicio(servicio3)
+
+        print("✅ Servicio de asesoría creado")
+
+    except ServicioError as error:
+
+        logging.error(str(error))
+
+        print(error)
+
+    # =================================================
+    # OPERACIÓN 6 - SERVICIO INVÁLIDO
+    # =================================================
+
+    try:
+
+        servicio_invalido = ReservaSala(
+            4,
+            "Sala Error",
+            -100,
+            -5
+        )
+
+        sistema.agregar_servicio(servicio_invalido)
+
+    except ServicioError as error:
+
+        logging.error(str(error))
+
+        print(f"❌ Error controlado: {error}")
+
+    # =================================================
+    # OPERACIÓN 7 - RESERVA EXITOSA
+    # =================================================
+
+    try:
+
+        reserva1 = Reserva(
+            cliente1,
+            servicio1,
+            3
+        )
+
+        sistema.crear_reserva(reserva1)
+
+        reserva1.confirmar()
+
+        reserva1.procesar()
+
+    except ReservaError as error:
+
+        logging.error(str(error))
+
+        print(error)
+
+    # =================================================
+    # OPERACIÓN 8 - RESERVA INVÁLIDA
+    # =================================================
+
+    try:
+
+        reserva2 = Reserva(
+            cliente1,
+            servicio1,
+            -2
+        )
+
+        sistema.crear_reserva(reserva2)
+
+        reserva2.confirmar()
+
+    except ReservaError as error:
+
+        logging.error(str(error))
+
+        print(f"❌ Error controlado: {error}")
+
+    # =================================================
+    # OPERACIÓN 9 - SERVICIO NO DISPONIBLE
+    # =================================================
+
+    try:
+
+        servicio1.disponible = False
+
+        reserva3 = Reserva(
+            cliente1,
+            servicio1,
+            2
+        )
+
+        sistema.crear_reserva(reserva3)
+
+        reserva3.confirmar()
+
+    except ReservaError as error:
+
+        logging.error(str(error))
+
+        print(f"❌ Servicio no disponible: {error}")
+
+    # =================================================
+    # OPERACIÓN 10 - CANCELACIÓN
+    # =================================================
+
+    try:
+
+        reserva1.cancelar()
+
+    except ReservaError as error:
+
+        logging.error(str(error))
+
+        print(error)
+
+    # =================================================
+    # POLIMORFISMO
+    # =================================================
+
+    sistema.listar_servicios()
+
+    print("\n========== FIN DEL SISTEMA ==========\n")
+
+
+# =====================================================
+# EJECUCIÓN
+# =====================================================
+
+if __name__ == "__main__":
+    main()
